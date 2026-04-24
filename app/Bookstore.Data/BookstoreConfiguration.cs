@@ -1,63 +1,61 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Configuration;
+using Microsoft.Extensions.Configuration;
 
 namespace BobsBookstoreClassic.Data
 {
     public sealed class BookstoreConfiguration
     {
-        private static readonly Lazy<BookstoreConfiguration> Lazy = new Lazy<BookstoreConfiguration>(() => new BookstoreConfiguration());
-
-        private static BookstoreConfiguration Instance => Lazy.Value;
+        private static BookstoreConfiguration _instance;
 
         private readonly Dictionary<string, string> _appSettings = new Dictionary<string, string>();
         private readonly Dictionary<string, string> _connectionStrings = new Dictionary<string, string>();
 
-        private BookstoreConfiguration()
+        public BookstoreConfiguration(IConfiguration configuration)
         {
-            foreach (string key in ConfigurationManager.AppSettings)
+            foreach (var kvp in configuration.GetSection("AppSettings").GetChildren())
             {
-                _appSettings[key] = ConfigurationManager.AppSettings[key];
+                _appSettings[kvp.Key] = kvp.Value;
 
-                if (Environment.GetEnvironmentVariable(key) != null)
+                var envValue = Environment.GetEnvironmentVariable(kvp.Key);
+                if (envValue != null)
                 {
-                    _appSettings[key] = Environment.GetEnvironmentVariable(key);
+                    _appSettings[kvp.Key] = envValue;
                 }
             }
 
-            foreach (ConnectionStringSettings connectionStringSettings in ConfigurationManager.ConnectionStrings)
+            foreach (var cs in configuration.GetSection("ConnectionStrings").GetChildren())
             {
-                _connectionStrings[connectionStringSettings.Name] = connectionStringSettings.ConnectionString;
-
+                _connectionStrings[cs.Key] = cs.Value;
             }
+
+            _instance = this;
         }
 
         public static void AddSetting(string key, string value)
         {
-            Instance._appSettings[key] = value;
+            _instance._appSettings[key] = value;
         }
 
         public static string GetSetting(string key)
         {
-            return Instance._appSettings[key];
+            return _instance._appSettings[key];
         }
 
         public static T GetSetting<T>(string key)
         {
-            var value = Instance._appSettings[key];
-
+            var value = _instance._appSettings[key];
             return (T)Convert.ChangeType(value, typeof(T));
         }
 
         public static void AddConnectionString(string key, string value)
         {
-            Instance._connectionStrings[key] = value;
+            _instance._connectionStrings[key] = value;
         }
 
         public static string GetConnectionString(string key)
         {
-            return Instance._connectionStrings[key];
+            return _instance._connectionStrings[key];
         }
-
     }
 }

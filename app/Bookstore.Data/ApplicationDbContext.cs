@@ -11,6 +11,7 @@ using System.Data.Entity.ModelConfiguration.Conventions;
 
 namespace Bookstore.Data
 {
+    [DbConfigurationType(typeof(BookstoreDbConfiguration))]
     public class ApplicationDbContext : DbContext
     {
         public ApplicationDbContext(string connectionString) : base(connectionString) { }

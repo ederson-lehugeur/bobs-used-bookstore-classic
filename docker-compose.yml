@@ -1,0 +1,86 @@
+##############################################################################
+# Bob's Used Books Classic - Docker Compose
+#
+# A aplicacao (Bookstore.Web) roda em .NET 10 com Kestrel em Linux containers.
+# Todos os servicos usam Linux containers.
+#
+# MODO 1 - Somente banco de dados (Linux/macOS/Windows):
+#   docker compose up db db-init -d
+#   -> Sobe SQL Server + seed via SQL script. Rode a app via `dotnet run`
+#      apontando a connection string para localhost,1433.
+#
+# MODO 2 - Stack completo (Linux/macOS/Windows):
+#   docker compose --profile full up --build -d
+#   -> Sobe SQL Server + aplicacao web. O EF6 Code First cria e popula o
+#      banco automaticamente. Acesse em http://localhost:8080
+#
+# NOTA: No modo 2, o db-init NAO roda. O EF6 BookstoreDbInitializer cria
+# o banco com seed data. Os dois mecanismos sao mutuamente exclusivos.
+##############################################################################
+
+services:
+
+  # =========================================================================
+  # SQL Server - Roda em qualquer ambiente (Linux, macOS, Windows)
+  # =========================================================================
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: bookstore-db
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Bookstore@2024!"
+      MSSQL_PID: "Express"
+    ports:
+      - "1433:1433"
+    volumes:
+      - bookstore-db-data:/var/opt/mssql
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Bookstore@2024!" -Q "SELECT 1" -C -b
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # =========================================================================
+  # Inicializacao do banco - roda uma vez e encerra
+  # =========================================================================
+  db-init:
+    image: mcr.microsoft.com/mssql-tools:latest
+    container_name: bookstore-db-init
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./docker/init-db.sql:/tmp/init-db.sql
+    entrypoint: /opt/mssql-tools/bin/sqlcmd
+    command: -S db -U sa -P "Bookstore@2024!" -i /tmp/init-db.sql -C
+    restart: "no"
+
+  # =========================================================================
+  # Aplicacao Web - Linux container (.NET 10 / Kestrel)
+  # Use: docker compose --profile full up --build
+  # =========================================================================
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bookstore-web
+    profiles:
+      - full
+    ports:
+      - "8080:8080"
+    environment:
+      - "ASPNETCORE_URLS=http://+:8080"
+      - "ASPNETCORE_ENVIRONMENT=Development"
+      - "Services/Authentication=local"
+      - "Services/Database=local"
+      - "Services/FileService=local"
+      - "Services/ImageValidationService=local"
+      - "Services/LoggingService=local"
+      - "ConnectionStrings__BookstoreDatabaseConnection=Server=db;Database=BookStoreClassic;User Id=sa;Password=Bookstore@2024!;TrustServerCertificate=True;"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  bookstore-db-data:
